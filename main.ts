@@ -5,10 +5,14 @@
 // from vendor/makefun-game.ts (the kit's library, copied unchanged).
 // Outside the grader, MAKEFUN_OUTPUT_DIR stands in for /output.
 //
+// Dot-names are skipped while copying: the grader rejects any output path
+// that does not start with a letter, digit or _ (a stray .gitkeep or
+// .DS_Store copied into the output fails the grade run).
+//
 // Node 22, standard library only: nothing is installed before it runs.
 
 import { buildDossier } from './vendor/makefun-game.ts';
-import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,13 +27,29 @@ const DOSSIER_CAPS = {
   game_path_max_bytes: 1000,
 };
 
+function copyClean(from: string, to: string): number {
+  let copied = 0;
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    if (entry.name.startsWith('.')) continue;
+    const src = join(from, entry.name);
+    const dst = join(to, entry.name);
+    if (entry.isDirectory()) {
+      mkdirSync(dst, { recursive: true });
+      copyClean(src, dst);
+    } else if (entry.isFile()) {
+      copyFileSync(src, dst);
+    }
+    copied += 1;
+  }
+  return copied;
+}
+
 function copyDir(name: string): number {
   const from = join(repoRoot, name);
   const to = join(outputDir, name);
   if (!existsSync(from)) throw new Error(`main.ts: ${name}/ is missing from the repository`);
   mkdirSync(to, { recursive: true });
-  cpSync(from, to, { recursive: true, dereference: false });
-  return readdirSync(from).length;
+  return copyClean(from, to);
 }
 
 mkdirSync(outputDir, { recursive: true });
